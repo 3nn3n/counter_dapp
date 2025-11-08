@@ -1,55 +1,136 @@
-import {
-  Blockhash,
-  createSolanaClient,
-  createTransaction,
-  Instruction,
-  KeyPairSigner,
-  signTransactionMessageWithSigners,
-} from 'gill'
-import { getGreetInstruction } from '../src'
-// @ts-ignore error TS2307 suggest setting `moduleResolution` but this is already configured
-import { loadKeypairSignerFromFile } from 'gill/node'
+import {describe, it, expect, beforeAll} from "vitest";
 
-const { rpc, sendAndConfirmTransaction } = createSolanaClient({ urlOrMoniker: process.env.ANCHOR_PROVIDER_URL! })
-describe('counterdapp', () => {
-  let payer: KeyPairSigner
+import {Program} from "@coral-xyz/anchor";
+import { Counterdapp } from "../target/types/counterdapp";
+import { startAnchor, BankrunProvider } from "anchor-bankrun";
+import * as anchor from "@coral-xyz/anchor"
+import {PublicKey} from "@solana/web3.js"
+
+const IDL = require("../target/idl/counterdapp.json");
+
+const programAddress = new PublicKey("JAVuBXeBZqXNtS73azhBDAoYaaAFfo4gWXoZe2e7Jf8H")
+
+describe("counter", () => {
+  let context: any;
+  let provider;
+  let counterProgram: any;
 
   beforeAll(async () => {
-    payer = await loadKeypairSignerFromFile(process.env.ANCHOR_WALLET!)
+    context = await startAnchor("", [{name: "counterdapp", programId: programAddress}], []);
+
+	  provider = new BankrunProvider(context);
+
+	  counterProgram = new Program<Counterdapp>(
+		  IDL,
+	    provider,
+    	);
+
   })
+  it("initialize counter", async () => {
+    await counterProgram.methods.initializeCounter(
+      new anchor.BN(1),
+    ).rpc();
 
-  it('should run the program and print "GM!" to the transaction log', async () => {
-    // ARRANGE
-    expect.assertions(1)
-    const ix = getGreetInstruction()
+    const [counterAddress] = PublicKey.findProgramAddressSync(
+      [new anchor.BN(1).toArrayLike(Buffer, "le", 8)],
+      programAddress,
+    )
 
-    // ACT
-    const sx = await sendAndConfirm({ ix, payer })
+    const counter = await counterProgram.account.counter.fetch(counterAddress);
+    console.log(counter);
 
-    // ASSERT
-    expect(sx).toBeDefined()
-    console.log('Transaction signature:', sx)
-  })
+    expect(counter.counterId.toNumber()).toEqual(1);
+
+  });
+
+  it("increment counter", async () => {
+    await counterProgram.methods.incrementCounter(
+      new anchor.BN(1),
+    )
+    .rpc();
+    const [incrementAddress] = PublicKey.findProgramAddressSync(
+      [new anchor.BN(1).toArrayLike(Buffer, "le", 8)],
+      programAddress,
+    );
+    const increment = await counterProgram.account.counter.fetch(incrementAddress);
+    console.log(increment);
+    expect(increment.counterAmount.toNumber()).toEqual(1);
+  });
+  
+  it("increment counter", async () => {
+    await counterProgram.methods.incrementCounter(
+      new anchor.BN(1),
+    )
+    .rpc();
+
+    const [incrementAddress] = PublicKey.findProgramAddressSync(
+      [new anchor.BN(1).toArrayLike(Buffer, "le", 8)],
+      programAddress,
+    );
+    const increment = await counterProgram.account.counter.fetch(incrementAddress);
+    console.log(increment);
+    expect(increment.counterAmount.toNumber()).toEqual(2);
+  });
+
+  it("increment counter", async () => {
+    await counterProgram.methods.incrementCounter(
+      new anchor.BN(1),
+    )
+    .rpc();
+
+    const [incrementAddress] = PublicKey.findProgramAddressSync(
+      [new anchor.BN(1).toArrayLike(Buffer, "le", 8)],
+      programAddress,
+    );
+    const increment = await counterProgram.account.counter.fetch(incrementAddress);
+    console.log(increment);
+    expect(increment.counterAmount.toNumber()).toEqual(3);
+  });
+
+  it("decrement counter", async () => {
+    await counterProgram.methods.decrementCounter(
+      new anchor.BN(1),
+    )
+    .rpc();
+
+    const [decrementAddress] = PublicKey.findProgramAddressSync(
+      [new anchor.BN(1).toArrayLike(Buffer, "le", 8)],
+      programAddress,
+    );
+    const decrement = await counterProgram.account.counter.fetch(decrementAddress);
+    console.log(decrement);
+    expect(decrement.counterAmount.toNumber()).toEqual(2);
+  });
+
+  it("reset counter to 0", async () => {
+    await counterProgram.methods.resetCounter(
+      new anchor.BN(1),
+    )
+    .rpc();
+
+    const [resetAddress] = PublicKey.findProgramAddressSync(
+      [new anchor.BN(1).toArrayLike(Buffer, "le", 8)],
+      programAddress,
+    );
+    const reset = await counterProgram.account.counter.fetch(resetAddress);
+    console.log(reset);
+    expect(reset.counterAmount.toNumber()).toEqual(0);
+  });
+
+  it("increment counter", async () => {
+    await counterProgram.methods.incrementCounter(
+      new anchor.BN(1),
+    )
+    .rpc();
+
+    const [incrementAddress] = PublicKey.findProgramAddressSync(
+      [new anchor.BN(1).toArrayLike(Buffer, "le", 8)],
+      programAddress,
+    );
+    const increment = await counterProgram.account.counter.fetch(incrementAddress);
+    console.log(increment);
+    expect(increment.counterAmount.toNumber()).toEqual(1);
+  });
+
+  
 })
-
-// Helper function to keep the tests DRY
-let latestBlockhash: Awaited<ReturnType<typeof getLatestBlockhash>> | undefined
-async function getLatestBlockhash(): Promise<Readonly<{ blockhash: Blockhash; lastValidBlockHeight: bigint }>> {
-  if (latestBlockhash) {
-    return latestBlockhash
-  }
-  return await rpc
-    .getLatestBlockhash()
-    .send()
-    .then(({ value }) => value)
-}
-async function sendAndConfirm({ ix, payer }: { ix: Instruction; payer: KeyPairSigner }) {
-  const tx = createTransaction({
-    feePayer: payer,
-    instructions: [ix],
-    version: 'legacy',
-    latestBlockhash: await getLatestBlockhash(),
-  })
-  const signedTransaction = await signTransactionMessageWithSigners(tx)
-  return await sendAndConfirmTransaction(signedTransaction)
-}
